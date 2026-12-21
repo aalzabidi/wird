@@ -138,13 +138,6 @@ tbody tr:last-child td{border-bottom:none}
 .login .card{padding:24px}
 .login h1{font-size:22px;margin-bottom:4px}
 .login p.sub{color:var(--muted);font-size:13.5px;margin:0 0 20px}
-.quick{margin-top:22px;border-top:1px solid var(--line);padding-top:16px}
-.quick h3{font-size:13px;color:var(--muted);font-weight:600;margin-bottom:9px}
-.qrow{display:flex;gap:8px;flex-wrap:wrap}
-.qbtn{background:var(--card2);border:1px solid var(--line);border-radius:9px;padding:7px 12px;cursor:pointer;font-size:13px;text-align:right}
-.qbtn:hover{border-color:var(--green);color:var(--green)}
-.qbtn b{display:block;font-weight:600;font-size:13.5px}
-.qbtn span{color:var(--muted);font-size:11.5px}
 </style>
 
 <style>
@@ -461,7 +454,6 @@ function toast(m){const n=document.createElement("div");n.textContent=m;
 function viewLogin(){
   document.getElementById("who").innerHTML="";
   document.getElementById("tabs").innerHTML="";
-  const A=ACC();
   h(`<div class="login"><div class="card">
     <h1>تسجيل الدخول</h1>
     <p class="sub">ادخل باسمك كما هو مسجَّل، ورقم جوالك.</p>
@@ -469,12 +461,7 @@ function viewLogin(){
     <div class="field"><label for="lphone">رقم الجوال</label><input id="lphone" inputmode="tel" autocomplete="tel" placeholder="رقم جوالك"></div>
     <div id="lerr"></div>
     <button class="btn" style="width:100%;padding:11px" id="godo">دخول</button>
-    <div class="quick"><h3>الحسابات المسجَّلة — اضغط للدخول مباشرة</h3><div class="qrow">
-      <button class="qbtn" data-q="${esc(A.admin.name)}"><b>${esc(A.admin.name)}</b><span>مشرف</span></button>
-      <button class="qbtn" data-q="${esc(A.teacher.name)}"><b>${esc(A.teacher.name)}</b><span>معلم</span></button>
-      ${A.mother?`<button class="qbtn" data-q="${esc(A.mother.name)}"><b>${esc(A.mother.name)}</b><span>ولي أمر</span></button>`:""}
-      ${DB.students.map(s=>`<button class="qbtn" data-q="${esc(s.name)}"><b>${esc(s.name)}</b><span>طالب</span></button>`).join("")}
-    </div></div></div></div>`);
+    </div></div>`);
   const nf=document.getElementById("lname"),ph=document.getElementById("lphone"),er=document.getElementById("lerr");
   const tryGo=()=>{
     const nm=nf.value.trim(),pv=ph.value.trim();
@@ -484,7 +471,7 @@ function viewLogin(){
     go(r)};
   document.getElementById("godo").onclick=tryGo;
   for(const el of [nf,ph])el.addEventListener("keydown",e=>{if(e.key==="Enter")tryGo()});
-  document.querySelectorAll("[data-q]").forEach(b=>b.onclick=()=>{const r=resolve(b.dataset.q,"x");if(r)go(r)});
+  nf.focus();
 }
 function go(s){SESS=s;lsSet(LS_S,s);VIEW=s.role==="student"?"wird":(s.role==="mother"?"sons":"today");
   FOCUS=null;DAY=TODAY;render();if(LIVE)sync()}
