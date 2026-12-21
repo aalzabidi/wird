@@ -329,7 +329,7 @@ const CFG=(typeof window!=="undefined"&&window.WIRD)||{};
 const LIVE=!!(CFG.api&&String(CFG.api).indexOf("http")===0);
 const ACC0={admin:{name:"أيوب فيصل الزبيدي",phone:"0590484785"},
             teacher:{name:"سمير عبدالواحد فرحان",phone:"777630710"},
-            mother:{name:"أم تميم"}};
+            mother:{name:"أم تميم",phone:"0500000000"}};
 let DB=null,SESS=null,VIEW="today",FOCUS=null,DAY=TODAY,DRAFT=null,Q=[],SYNCING=false,NETMSG="";
 const LS_DB="wird_db_v3",LS_Q="wird_q_v3",LS_S="wird_sess_v3";
 
@@ -346,13 +346,27 @@ function dayScores(id,day){
 function hifzNow(st){const[[a,b]]=hifzFrom(st,progress(st,TODAY).hz);return one(a,b)}
 function norm(x){return String(x||"").replace(/[\u064B-\u0652\u0670\u0640]/g,"")
   .replace(/[أإآٱ]/g,"ا").replace(/ى/g,"ي").replace(/ة/g,"ه").replace(/\s+/g," ").trim()}
+/* الجوال: تُجرَّد أرقامه وتُقارَن آخر تسع خانات، فتستوي ٠٥٩٠… و+٩٦٦٥٩٠… */
+function digits(x){return String(x||"").replace(/[٠-٩]/g,d=>"٠١٢٣٤٥٦٧٨٩".indexOf(d)).replace(/\D/g,"")}
+function pkey(x){const d=digits(x);return d.length>9?d.slice(-9):d}
+/* المشرف والمعلم: الاسم والجوال معاً · ولي الأمر والطلاب: الاسم وحده */
 function resolve(name,phone){
-  const q=norm(name),p=String(phone||"").trim(),A=ACC();
-  if(q===norm(A.admin.name)  ||(p&&p===A.admin.phone))  return{role:"admin",  name:A.admin.name};
-  if(q===norm(A.teacher.name)||(p&&p===A.teacher.phone))return{role:"teacher",name:A.teacher.name};
-  if(A.mother&&q===norm(A.mother.name))                 return{role:"mother", name:A.mother.name};
+  const q=norm(name),p=pkey(phone),A=ACC();
+  if(!q||!p)return null;
+  const both=(nm,ph)=>nm&&q===norm(nm)&&pkey(ph)&&pkey(ph)===p;
+  if(both(A.admin.name,A.admin.phone))    return{role:"admin",  name:A.admin.name};
+  if(both(A.teacher.name,A.teacher.phone))return{role:"teacher",name:A.teacher.name};
+  /* اسم المشرف أو المعلم برقم غير رقمه لا يدخل بحال */
+  if(q===norm(A.admin.name)||q===norm(A.teacher.name))return null;
+  if(A.mother&&A.mother.name&&q===norm(A.mother.name))return{role:"mother",name:A.mother.name};
   const st=DB.students.find(x=>norm(x.name)===q);
   return st?{role:"student",name:st.name,sid:st.id}:null}
+/* حسابا المشرف والمعلم وحدهما يحتاجان رقماً مسجَّلاً */
+function noPhone(){
+  const A=ACC(),out=[];
+  if(!pkey(A.admin.phone))out.push(A.admin.name);
+  if(!pkey(A.teacher.phone))out.push(A.teacher.name);
+  return out}
 
 /* ════════ الاتصال بالخادم ════════ */
 let jn=0;
@@ -381,7 +395,7 @@ function adopt(raw){
     start:raw.start||TODAY,
     workdays:(raw.workdays&&raw.workdays.length)?raw.workdays:WORK0.slice(),
     accounts:raw.accounts&&raw.accounts.admin?raw.accounts:JSON.parse(JSON.stringify(ACC0)),
-    students:(raw.students||[]).map(s=>({id:s.id,name:s.name,
+    students:(raw.students||[]).map(s=>({id:s.id,name:s.name,phone:s.phone||"",
       hifzStart:decPoint(s.hifzStart),
       near:decRuns(s.near).length?decRuns(s.near):[[1,QA]],
       far:decRuns(s.far).length?decRuns(s.far):[[aid(27,1),QA]]})),
@@ -397,10 +411,11 @@ function applyLocal(op){
   else if(op.action==="savePlan")DB.plans[p.student+"|"+p.day]=JSON.parse(p.parts);
   else if(op.action==="resetPlan")delete DB.plans[p.student+"|"+p.day];
   else if(op.action==="addStudent")
-    DB.students.push({id:p.id,name:p.name,hifzStart:decPoint(p.hifzStart),
+    DB.students.push({id:p.id,name:p.name,phone:p.phone||"",hifzStart:decPoint(p.hifzStart),
       near:decRuns(p.near),far:decRuns(p.far)});
   else if(op.action==="updStudent"){const s=stu(p.id);
-    if(s){s.name=p.name;s.hifzStart=decPoint(p.hifzStart);s.near=decRuns(p.near);s.far=decRuns(p.far)}}
+    if(s){s.name=p.name;s.phone=p.phone||"";s.hifzStart=decPoint(p.hifzStart);
+          s.near=decRuns(p.near);s.far=decRuns(p.far)}}
   else if(op.action==="delStudent")DB.students=DB.students.filter(s=>s.id!==p.id);
   else if(op.action==="saveAccounts")DB.accounts=JSON.parse(p.value);
   else if(op.action==="saveWorkdays")DB.workdays=p.value.split(",").map(Number).filter(n=>n>=0&&n<=6);
@@ -467,7 +482,7 @@ function viewLogin(){
     const nm=nf.value.trim(),pv=ph.value.trim();
     if(!nm||!pv)return er.innerHTML=`<div class="note" style="margin-bottom:12px">اكتب الاسم ورقم الجوال.</div>`;
     const r=resolve(nm,pv);
-    if(!r)return er.innerHTML=`<div class="note" style="margin-bottom:12px">هذا الاسم غير مسجَّل في المنصة. اكتب اسمك كما سجّله المشرف، أو راجعه ليضيفك.</div>`;
+    if(!r)return er.innerHTML=`<div class="note" style="margin-bottom:12px">الاسم غير مسجَّل، أو رقم الجوال لا يطابق المسجَّل. اكتبهما كما سجّلهما المشرف.</div>`;
     go(r)};
   document.getElementById("godo").onclick=tryGo;
   for(const el of [nf,ph])el.addEventListener("keydown",e=>{if(e.key==="Enter")tryGo()});
@@ -760,18 +775,22 @@ function viewSons(){
 function viewManage(){
   const A=ACC(),opts=NM.map((n,i)=>`<option value="${i+1}">${n}</option>`).join("");
   const rows=DB.students.map(s=>`<tr><td><b>${esc(s.name)}</b></td>
+    <td><input data-sp="${s.id}" inputmode="tel" value="${esc(s.phone||"")}" placeholder="رقم الجوال" style="min-width:130px"></td>
     <td class="tiny">${esc(hifzNow(s))}</td>
     <td class="num">${ar(pagesOf(s.near))} وجهاً</td>
     <td class="num">${ar(pagesOf(s.far))} وجهاً</td>
     <td><button class="btn ghost sm" data-del="${s.id}">حذف</button></td></tr>`).join("");
-  h(`<div class="sec"><div class="sech"><h2>الحسابات</h2><span>الدخول بالاسم، والجوال أي رقم</span></div>
+  const gap=noPhone();
+  h(`${gap.length?`<div class="sec"><div class="note">لم يُسجَّل رقم جوال لـ: <b>${gap.map(esc).join("، ")}</b>، ولا يستطيع الدخول حتى يُسجَّل رقمه.</div></div>`:""}
+    <div class="sec"><div class="sech"><h2>الحسابات</h2><span>المشرف والمعلم بالاسم والجوال، وغيرهما بالاسم</span></div>
     <div class="card pad">
-      <div class="note" style="margin-bottom:14px">الأبناء يدخلون بأسمائهم في جدول الطلاب أسفل الصفحة.</div>
+      <div class="note" style="margin-bottom:14px">جوال المشرف والمعلم شرطٌ لدخولهما. وأما ولي الأمر والطلاب فيدخلون بأسمائهم، وأرقامهم للتواصل فقط.</div>
       <div class="row2"><div class="field"><label for="ac-an">اسم المشرف</label><input id="ac-an" value="${esc(A.admin.name)}"></div>
-      <div class="field"><label for="ac-ap">جوال المشرف <span class="muted">(للدخول أيضاً)</span></label><input id="ac-ap" inputmode="tel" value="${esc(A.admin.phone||"")}"></div></div>
+      <div class="field"><label for="ac-ap">جوال المشرف <span class="muted">(شرط الدخول)</span></label><input id="ac-ap" inputmode="tel" value="${esc(A.admin.phone||"")}"></div></div>
       <div class="row2"><div class="field"><label for="ac-tn">اسم المعلم</label><input id="ac-tn" value="${esc(A.teacher.name)}"></div>
-      <div class="field"><label for="ac-tp">جوال المعلم <span class="muted">(للدخول أيضاً)</span></label><input id="ac-tp" inputmode="tel" value="${esc(A.teacher.phone||"")}"></div></div>
-      <div class="field"><label for="ac-mn">اسم ولي الأمر</label><input id="ac-mn" value="${esc((A.mother&&A.mother.name)||"")}"></div>
+      <div class="field"><label for="ac-tp">جوال المعلم <span class="muted">(شرط الدخول)</span></label><input id="ac-tp" inputmode="tel" value="${esc(A.teacher.phone||"")}"></div></div>
+      <div class="row2"><div class="field"><label for="ac-mn">اسم ولي الأمر</label><input id="ac-mn" value="${esc((A.mother&&A.mother.name)||"")}"></div>
+      <div class="field"><label for="ac-mp">جوال ولي الأمر <span class="muted">(للتواصل)</span></label><input id="ac-mp" inputmode="tel" value="${esc((A.mother&&A.mother.phone)||"")}"></div></div>
       <button class="btn sm" id="acsave">حفظ الحسابات</button></div></div>
 
     <div class="sec"><div class="sech"><h2>أيام الحلقة</h2><span>ما لم تحدّده فهو إجازة</span></div>
@@ -788,12 +807,14 @@ function viewManage(){
     </tbody></table></div></div>
 
     <div class="sec"><div class="sech"><h2>الطلاب</h2><span>موضع الحفظ ومجمّعا المراجعة</span></div>
-    <div class="card scroll"><table><thead><tr><th>الطالب</th><th>موضع الحفظ الجديد</th><th>المراجعة القريبة</th><th>المراجعة البعيدة</th><th></th></tr></thead>
-    <tbody>${rows}</tbody></table></div></div>
+    <div class="card scroll"><table><thead><tr><th>الطالب</th><th>الجوال <span style="font-weight:400">(للتواصل)</span></th><th>موضع الحفظ الجديد</th><th>المراجعة القريبة</th><th>المراجعة البعيدة</th><th></th></tr></thead>
+    <tbody>${rows}</tbody></table></div>
+    <button class="btn sm" id="spsave" style="margin-top:10px">حفظ أرقام الطلاب</button></div>
 
     <div class="sec"><div class="sech"><h2>إضافة طالب</h2><span>يظهر في لوحة اليوم فوراً</span></div>
     <div class="card pad">
-      <div class="field"><label for="nn">الاسم</label><input id="nn" placeholder="اسم الطالب"></div>
+      <div class="row2"><div class="field"><label for="nn">الاسم</label><input id="nn" placeholder="اسم الطالب"></div>
+      <div class="field"><label for="np">رقم الجوال <span class="muted">(للتواصل)</span></label><input id="np" inputmode="tel" placeholder="اختياري"></div></div>
       <div class="row2"><div class="field"><label for="ns">سورة بداية الحفظ الجديد</label><select id="ns">${opts}</select></div>
       <div class="field"><label for="na">رقم الآية</label><input id="na" inputmode="numeric" value="1"></div></div>
       <div class="field"><label for="nr">سور المراجعة القريبة — أرقامها مفصولة بفاصلة</label>
@@ -803,13 +824,21 @@ function viewManage(){
     const v=i=>document.getElementById(i).value.trim();
     if(!v("ac-an")||!v("ac-tn"))return toast("اسم المشرف واسم المعلم لا يكونان فارغين.");
     push("saveAccounts",{value:JSON.stringify({admin:{name:v("ac-an"),phone:v("ac-ap")},
-      teacher:{name:v("ac-tn"),phone:v("ac-tp")},mother:{name:v("ac-mn")}})});
+      teacher:{name:v("ac-tn"),phone:v("ac-tp")},mother:{name:v("ac-mn"),phone:v("ac-mp")}})});
     toast("حُفظت الحسابات");render()};
   document.querySelectorAll("[data-wd]").forEach(c=>c.onchange=()=>{
     const set=new Set(workSet()),d=+c.dataset.wd;
     c.checked?set.add(d):set.delete(d);
     push("saveWorkdays",{value:[...set].sort((a,b)=>a-b).join(",")});
     toast("حُدّثت أيام الحلقة");render()});
+  document.getElementById("spsave").onclick=()=>{
+    let k=0;
+    document.querySelectorAll("[data-sp]").forEach(i=>{
+      const s=stu(i.dataset.sp),ph=i.value.trim();
+      if(!s||s.phone===ph)return;
+      push("updStudent",{id:s.id,name:s.name,phone:ph,hifzStart:encPoint(s.hifzStart),
+        near:encRuns(s.near),far:encRuns(s.far)});k++});
+    toast(k?"حُفظت أرقام "+ar(k)+(k===1?" طالب":" طلاب"):"لا تغيير");render()};
   document.querySelectorAll("[data-del]").forEach(b=>b.onclick=()=>{
     push("delStudent",{id:b.dataset.del});toast("حُذف الطالب");render()});
   document.getElementById("addbtn").onclick=()=>{
@@ -819,7 +848,8 @@ function viewManage(){
     if(!nm)return toast("اكتب اسم الطالب.");
     const near=(document.getElementById("nr").value.match(/\d+/g)||[]).map(Number)
       .filter(x=>x>=1&&x<=114).map(x=>[SF[x-1],SF[x-1]+cnt(x)-1]);
-    push("addStudent",{id:"s"+Date.now(),name:nm,hifzStart:s+":"+a,
+    push("addStudent",{id:"s"+Date.now(),name:nm,phone:document.getElementById("np").value.trim(),
+      hifzStart:s+":"+a,
       near:encRuns(near.length?near:[[SF[s-1],SF[s-1]+cnt(s)-1]]),far:"27:1-114:6"});
     toast("أُضيف "+nm);render()}}
 </script>
@@ -831,8 +861,8 @@ function seedDemo(){
     {id:"naif",name:"نايف",hifzStart:aid(10,58),
      near:[[SF[10],SF[10]+cnt(11)-1],[SF[11],SF[11]+cnt(12)-1],[SF[12],SF[12]+cnt(13)-1],
            [SF[13],SF[13]+cnt(14)-1],[SF[14],SF[14]+cnt(15)-1],[SF[17],SF[17]+cnt(18)-1]],
-     far:[[aid(27,1),QA]]},
-    {id:"tamim",name:"تميم",hifzStart:aid(3,113),
+     far:[[aid(27,1),QA]],phone:"0500000001"},
+    {id:"tamim",name:"تميم",hifzStart:aid(3,113),phone:"0500000002",
      near:[[aid(3,1),aid(3,112)],[aid(4,92),aid(4,cnt(4))]],far:[[aid(27,1),QA]]}];
   let s=7;const rnd=()=>((s=(s*1103515245+12345)&0x7fffffff)/0x7fffffff);
   const recs={};
